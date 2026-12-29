@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>ByeExif: remove hidden data from photos</title>
+  <link rel="icon" href="{{ url_for('static', filename='icon.svg') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+</head>
+<body>
+  <main>
+    <p class="brand">ByeExif</p>
+    <h1>Your photo may say where you live.</h1>
+    <p class="intro">Photos can carry the place, time and camera they were taken with. See what yours is hiding, then download a copy without it.</p>
+
+    <form id="form" action="{{ url_for('clean_photo') }}" method="post" enctype="multipart/form-data">
+      <label id="drop" for="photo">
+        <strong id="chosen">Choose a photo</strong>
+        <span>JPEG, PNG, WebP or GIF, up to {{ max_megabytes }} MB</span>
+      </label>
+      <input id="photo" name="photo" type="file" accept="image/jpeg,image/png,image/webp,image/gif" required>
+      <button id="submit">Clean photo</button>
+    </form>
+
+    <p id="error" role="alert">{{ error or "" }}</p>
+
+    <section id="result" aria-live="polite" hidden>
+      <h2 id="summary"></h2>
+      <dl id="found"></dl>
+      <a id="download" class="button">Download clean copy</a>
+    </section>
+
+    <footer>Your photo is cleaned in memory and never saved on the server. Picture quality does not change.</footer>
+  </main>
+</body>
+</html>

@@ -1,32 +1,49 @@
 # ByeExif
 
-ByeExif is a simple yet effective Flask web application that allows users to remove EXIF metadata from their image files. It accepts a variety of file formats and provides an easy-to-use interface for uploading, processing, and downloading cleaned images.
+Shows the hidden data in a photo, such as where and when it was taken, then gives you a copy without it.
 
-## Features
+![ByeExif listing the location, camera and date it removed from a photo](screenshot.png)
 
-- Supports multiple image file formats, including PNG, JPG, JPEG, and GIF
-- Utilizes the `exifread` library to extract and remove EXIF metadata from images
-- Provides a clean and straightforward user interface for file uploads and downloads
-- Securely handles file uploads and storage using `werkzeug` utilities
+## Run it
 
-## Getting Started
+Needs Python 3.10 or newer.
 
-1. Clone the repository and navigate to the project directory.
-2. Install the required dependencies:
-   ````
-   pip install Flask exifread
-   ```
-3. Set the `SECRET_KEY` environment variable for your Flask app or replace the placeholder in the code.
-4. Create an `uploads` directory in the project root folder to store uploaded files.
-5. Run the Flask app:
-   ````
-   export FLASK_APP=your_app_file.py
-   export FLASK_ENV=development
-   flask run
-   ```
+```bash
+git clone https://github.com/ax00z/bye-exif.git
+cd bye-exif
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+flask run
+```
 
-Access the application at http://localhost:5000 and start removing EXIF metadata from your images.
+Open http://127.0.0.1:5000. On Windows, activate with `.venv\Scripts\activate`.
 
-## Live Demo
+## What it does
 
-You can also try the live demo of ByeExif at [https://61e0z6.deta.dev/](https://61e0z6.deta.dev/).
+- Works with JPEG, PNG, WebP and GIF, up to 20 MB.
+- Lists what it finds: GPS location, date, camera, serial number, software, comments and more.
+- Removes EXIF, XMP, IPTC, comments, thumbnails, and anything attached after the end of the image.
+- Does not re-compress the picture, so quality stays the same.
+- Keeps uploads in memory and never saves them.
+
+## How it works
+
+An image file is a series of labelled blocks. `cleaner.py` copies only the blocks needed to show the picture and drops the rest, so data it does not recognise is removed too.
+
+Two things are kept on purpose: the **colour profile**, so colours look right, and the **rotation** setting, so phone photos do not open sideways.
+
+## Limits
+
+- It cannot hide what is visible in the picture, such as a street sign.
+- HEIC, the iPhone format, is not supported. Export the photo as JPEG first.
+- To put it online, use a production server and HTTPS. `flask run` is for your own computer.
+
+## Tests
+
+```bash
+pip install pytest
+python -m pytest
+```
+
+They check that hidden data is gone, that every pixel is unchanged, and that damaged files are refused safely.
