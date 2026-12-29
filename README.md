@@ -4,7 +4,7 @@
 
 See what a photo gives away, such as where it was taken, then save a copy without it.
 
-[![A cropped balcony photo. ByeExif shows its date and location, and recovers a hidden thumbnail that still shows the house number.](screenshot.png)](https://ax00z.github.io/bye-exif/)
+[![The ByeExif page. A photo is turned over to show the place, date and phone written on its back. Below, a hidden thumbnail still shows the house number that was cropped out.](screenshot.png)](https://ax00z.github.io/bye-exif/)
 
 ## What makes it different
 
@@ -41,3 +41,5 @@ To run the tests, use Node 22 or newer: `npm test`
 - HEIC, the iPhone format, is not supported. Export the photo as JPEG first.
 - The report describes the file. It does not prove that the date or place written in it is true, because both can be edited.
 - Removing data also removes content credentials, which show how a picture was made or edited.
+
+The typeface is [Archivo](https://github.com/Omnibus-Type/Archivo), used under the [SIL Open Font License](fonts/LICENSE.txt).

@@ -6,6 +6,7 @@ const TYPES = { JPEG: ["jpg", "image/jpeg"], PNG: ["png", "image/png"], WebP: ["
 let links = [];
 let report;
 let latest = 0;
+let turning;
 
 function element(tag, content, className) {
   const node = document.createElement(tag);
@@ -26,27 +27,63 @@ const sha256 = async (bytes) =>
 const size = (bytes) => (bytes < 1024 ? `${bytes} bytes` : bytes < 1048576 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / 1048576).toFixed(1)} MB`);
 const list = new Intl.ListFormat("en", { type: "conjunction" });
 
-function describe({ facts, location, hidden, blocks }) {
-  const fact = (label) => facts.find((item) => item.label === label)?.value;
-  const parts = [];
-  const taken = fact("Taken on")?.match(/^(\d{4})-(\d\d)-(\d\d) (\d\d:\d\d)/);
-  if (taken) {
-    const day = new Date(Date.UTC(taken[1], taken[2] - 1, taken[3]));
-    parts.push(`on ${day.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })} at ${taken[4]}`);
-  }
-  if (location) parts.push(`at ${location.latitude}, ${location.longitude}`);
-  const camera = fact("Camera model") ? `The camera was ${fact("Camera model")}.` : "";
-  if (parts.length) return `This photo says it was taken ${parts.join(", ")}. ${camera}`.trim();
-  if (camera) return camera;
-  if (hidden.length) return "This photo has another picture hidden inside it.";
-  const dropped = [...new Set(blocks.filter((block) => !block.keep).map((block) => block.label))];
-  return dropped.length ? `This photo carries hidden data: ${list.format(dropped)}.` : "This photo has no hidden data.";
+function readableDate(value) {
+  const [, year, month, day, time] = value?.match(/^(\d{4})-(\d\d)-(\d\d) (\d\d:\d\d)/) ?? [];
+  if (!year) return value;
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return `${date.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })}, ${time}`;
 }
 
-async function open(bytes, name) {
-  const turn = ++latest;
+/** Writes what the photo reveals on the back of the print, most personal things first. */
+function writeBack({ facts, location, hidden, blocks }) {
+  const lead = [];
+  const rest = element("div", undefined, "rest");
+  const entry = (label, value) => {
+    const pair = element("div");
+    pair.append(element("dt", label), element("dd", value));
+    return pair;
+  };
+  if (location) {
+    const place = entry("Taken at", `${location.latitude}, ${location.longitude}`);
+    place.lastChild.className = "lead";
+    const map = element("a", "Open on OpenStreetMap");
+    map.href = `https://www.openstreetmap.org/?mlat=${location.latitude}&mlon=${location.longitude}#map=17/${location.latitude}/${location.longitude}`;
+    map.target = "_blank";
+    map.rel = "noopener noreferrer";
+    place.lastChild.append(map);
+    lead.push(place);
+  }
+  for (const { label, value } of facts) {
+    if (label === "Taken on") {
+      const date = entry(label, readableDate(value));
+      date.lastChild.className = "lead";
+      lead.push(date);
+    } else {
+      rest.append(entry(label, value));
+    }
+  }
+  $("facts").replaceChildren(...lead, rest);
+
+  const dropped = [...new Set(blocks.filter((block) => !block.keep).map((block) => block.label))];
+  let empty = "";
+  if (!lead.length && !facts.length) {
+    if (hidden.length) empty = "Nothing is written here, but another picture is hidden inside.";
+    else if (dropped.length) empty = `No place or date, but it carries hidden data: ${list.format(dropped)}.`;
+    else empty = "Nothing is written here. This photo has no hidden data.";
+  }
+  $("empty").textContent = empty;
+}
+
+function turn(over) {
+  $("card").classList.toggle("turned", over);
+  $("front").inert = over;
+  $("back").inert = !over;
+  $("turn").textContent = over ? "See the front" : "Turn it over";
+}
+
+async function open(bytes, name, title = name) {
+  const attempt = ++latest;
   $("error").textContent = "";
-  $("result").hidden = true;
   try {
     const result = clean(bytes);
     const [extension, type] = TYPES[result.kind];
@@ -56,33 +93,32 @@ async function open(bytes, name) {
     });
     const [before, cleaned, pictureBefore, pictureAfter] = await Promise.all(
       [bytes, result.cleaned, pictureData(result.blocks), pictureData(after.blocks)].map(sha256));
-    if (turn !== latest) return;
+    if (attempt !== latest) return;
     if (pictureBefore !== pictureAfter || after.blocks.some((block) => !block.keep)) {
       throw new CleanError("The clean copy did not pass its checks, so it was not saved.");
     }
-    show(result, { name, bytes, type, before, cleaned, cleanName: `${name.replace(/\.[^.]*$/, "") || "photo"}-clean.${extension}` });
+    await show(result, { name, title, bytes, type, before, cleaned, cleanName: `${name.replace(/\.[^.]*$/, "") || "photo"}-clean.${extension}` });
   } catch (error) {
-    if (turn !== latest) return;
+    if (attempt !== latest) return;
     if (!(error instanceof CleanError)) console.error(error);
     $("error").textContent = error instanceof CleanError ? error.message : "Something went wrong with this photo. Please try another.";
   }
 }
 
-function show(result, file) {
+async function show(result, file) {
   links.forEach((url) => URL.revokeObjectURL(url));
   links = [];
   const { blocks, facts, location, hidden, cleaned } = result;
+  clearTimeout(turning);
   const removed = blocks.filter((block) => !block.keep);
 
   $("preview").src = link(cleaned, file.type);
-  $("name").textContent = file.name;
-  $("statement").textContent = describe(result);
-  $("map").hidden = $("map-note").hidden = !location;
-  if (location) {
-    $("map").href = `https://www.openstreetmap.org/?mlat=${location.latitude}&mlon=${location.longitude}#map=17/${location.latitude}/${location.longitude}`;
-  }
+  $("name").textContent = file.title;
+  writeBack(result);
   $("download").href = link(cleaned, file.type);
   $("download").download = file.cleanName;
+  // With only the example open, choosing a photo is the main action.
+  $("download").classList.toggle("quiet", file.title !== file.name);
 
   $("recovered").hidden = !hidden.length;
   $("hidden").replaceChildren(...hidden.map(({ label, bytes }) => {
@@ -91,12 +127,22 @@ function show(result, file) {
     image.alt = `${label} recovered from the photo`;
     image.src = link(bytes, "image/jpeg");
     image.addEventListener("error", () => image.remove());
-    figure.append(image, element("figcaption", `${label}, ${size(bytes.length)}`));
+    const caption = element("figcaption", label);
+    caption.append(element("span", `Recovered from the file, ${size(bytes.length)}`));
+    figure.append(image, caption);
     return figure;
   }));
 
-  $("details").hidden = !facts.length;
-  $("facts").replaceChildren(...facts.flatMap(({ label, value }) => [element("dt", label), element("dd", value)]));
+  if (hidden.length) {
+    const front = element("figure");
+    const image = element("img");
+    image.alt = "The photo as you see it";
+    image.src = $("preview").src;
+    const caption = element("figcaption", "What you see");
+    caption.append(element("span", file.title));
+    front.append(image, caption);
+    $("hidden").prepend(front);
+  }
 
   $("strip").replaceChildren(...blocks.map((block) => {
     const part = element("i", undefined, block.keep ? "keep" : "drop");
@@ -106,7 +152,7 @@ function show(result, file) {
   }));
   $("strip").setAttribute("aria-label", `${blocks.length} blocks, ${removed.length} removed`);
   $("blocks").replaceChildren(...blocks.map((block) => {
-    const row = element("tr", undefined, block.keep ? "" : "drop");
+    const row = element("tr", undefined, block.keep ? "" : "gone");
     row.append(...[block.label, block.offset, size(block.bytes.length), block.keep ? "Kept" : "Removed"].map((cell) => element("td", cell)));
     return row;
   }));
@@ -126,18 +172,29 @@ function show(result, file) {
     hiddenPictures: hidden.map(({ label, bytes }) => ({ label, bytes: bytes.length })),
     blocks: blocks.map(({ label, offset, bytes, keep }) => ({ label, offset, bytes: bytes.length, result: keep ? "kept" : "removed" })),
   };
-  $("result").hidden = false;
-  $("result").focus({ preventScroll: true });
-  $("result").scrollIntoView({ block: "start" });
+  $("print").hidden = $("more").hidden = false;
+  await $("preview").decode().catch(() => {});
+  turn(false);
+  // Show the front for a moment, then turn the print over.
+  turning = setTimeout(turn, matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 1100, true);
 }
 
-const openFile = async (file) => open(new Uint8Array(await file.arrayBuffer()), file.name);
+async function openFile(file) {
+  await open(new Uint8Array(await file.arrayBuffer()), file.name);
+  // On a phone the print sits below the button, so bring it into view.
+  const target = $("error").textContent ? $("error") : $("print");
+  const { top, bottom } = target.getBoundingClientRect();
+  if (top < 0 || bottom > innerHeight) target.scrollIntoView({ block: target === $("print") ? "start" : "center" });
+}
 
 $("photo").addEventListener("change", ({ target }) => {
   if (target.files[0]) openFile(target.files[0]);
   target.value = "";
 });
-$("try").addEventListener("click", () => open(sample, "balcony.jpg"));
+$("turn").addEventListener("click", () => {
+  clearTimeout(turning);
+  turn(!$("card").classList.contains("turned"));
+});
 $("report").addEventListener("click", () => {
   const save = element("a");
   save.href = link(JSON.stringify(report, null, 2), "application/json");
@@ -149,7 +206,10 @@ $("report").addEventListener("click", () => {
 for (const type of ["dragover", "dragleave", "drop"]) {
   document.addEventListener(type, (event) => {
     event.preventDefault();
-    $("drop").classList.toggle("over", type === "dragover");
+    document.body.classList.toggle("over", type === "dragover");
     if (type === "drop" && event.dataTransfer.files[0]) openFile(event.dataTransfer.files[0]);
   });
 }
+
+// Start with the example, so there is something to look at straight away.
+open(sample, "balcony.jpg", "Example photo");

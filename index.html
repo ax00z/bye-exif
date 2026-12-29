@@ -4,85 +4,100 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <!-- connect-src 'none' makes the browser itself block any attempt to send data out. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
   <meta name="referrer" content="no-referrer">
   <meta name="color-scheme" content="light dark">
   <meta name="description" content="See the place, time and hidden pictures inside a photo, then save a clean copy. Nothing is uploaded.">
-  <meta property="og:title" content="ByeExif: see what your photo gives away">
+  <meta property="og:title" content="ByeExif: see what is on the back of your photo">
   <meta property="og:description" content="Find the place, time and hidden pictures inside a photo. Nothing is uploaded.">
   <meta property="og:image" content="https://ax00z.github.io/bye-exif/screenshot.png">
-  <title>ByeExif: see what your photo gives away</title>
+  <title>ByeExif: see what is on the back of your photo</title>
   <link rel="icon" href="icon.svg">
+  <link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
   <script type="module" src="app.js"></script>
 </head>
 <body>
+  <header>
+    <p class="brand">ByeExif</p>
+    <a href="https://github.com/ax00z/bye-exif">Source code</a>
+  </header>
+
   <main>
-    <header>
-      <p class="brand">ByeExif</p>
-      <a href="https://github.com/ax00z/bye-exif">Source code</a>
-    </header>
+    <div class="hero">
+      <div class="pitch">
+        <h1>Look on the back of your photo.</h1>
+        <p class="intro">Photos carry notes you never wrote: where you were, when, and sometimes the part you cropped out. Read them, then save a copy without them.</p>
+        <div id="picker">
+          <input id="photo" type="file" accept="image/jpeg,image/png,image/webp,image/gif">
+          <label id="choose" class="button" for="photo">Choose a photo</label>
+          <p class="soft">Or drop one anywhere on this page. JPEG, PNG, WebP or GIF.</p>
+        </div>
+        <p id="error" role="alert"></p>
+        <p class="promise"><strong>Nothing is uploaded.</strong> Your photo stays on this device.</p>
+        <noscript><p class="promise"><strong>ByeExif needs JavaScript,</strong> because it works on your device instead of a server.</p></noscript>
+      </div>
 
-    <h1>Your photo may say where you live.</h1>
-    <p class="intro">See the place, time and even leftover pictures hidden inside a photo, then save a copy without them. It all happens on your device. <strong>Nothing is uploaded.</strong></p>
-
-    <div id="picker">
-      <input id="photo" type="file" accept="image/jpeg,image/png,image/webp,image/gif">
-      <label id="drop" for="photo"><strong>Choose a photo</strong><span>or drop one here. JPEG, PNG, WebP or GIF</span></label>
-      <button id="try" type="button" class="quiet">No photo handy? Try the example</button>
-    </div>
-    <noscript><p class="error">ByeExif needs JavaScript, because it works on your device instead of a server.</p></noscript>
-    <p id="error" class="error" role="alert"></p>
-
-    <article id="result" tabindex="-1" hidden>
-      <section class="says">
-        <img id="preview" alt="The photo you chose">
-        <div>
-          <p id="name" class="soft"></p>
-          <h2 id="statement"></h2>
-          <a id="map" target="_blank" rel="noopener noreferrer">Open this place on a map</a>
-          <p id="map-note" class="soft">This sends the location to OpenStreetMap.</p>
+      <section id="print" aria-label="Your photo" hidden>
+        <p id="name"></p>
+        <div id="card">
+          <div id="front" class="face"><img id="preview" alt="The front of the photo"></div>
+          <div id="back" class="face">
+            <p id="empty"></p>
+            <dl id="facts"></dl>
+          </div>
+        </div>
+        <div class="actions">
+          <button id="turn" type="button" class="quiet">Turn it over</button>
+          <a id="download" class="button quiet">Save clean copy</a>
         </div>
       </section>
+    </div>
 
-      <a id="download" class="button">Save clean copy</a>
-
-      <section id="recovered">
-        <h3>Pictures hidden inside it</h3>
-        <p class="soft">Cropping a photo does not always update these, so they can show what you cut out.</p>
+    <div id="more" hidden>
+      <section id="recovered" class="row">
+        <div>
+          <h2>Pictures hidden inside</h2>
+          <p class="soft">Cropping or editing a photo does not always update these, so they can show what you cut out.</p>
+        </div>
         <div id="hidden"></div>
       </section>
 
-      <section id="details">
-        <h3>Written inside it</h3>
-        <dl id="facts"></dl>
+      <section class="row">
+        <div>
+          <h2>What gets removed</h2>
+          <p class="soft">A photo file is a row of blocks. Only the ones needed to show the picture stay.</p>
+        </div>
+        <div>
+          <div id="strip" role="img"></div>
+          <p class="legend soft"><span><i class="drop"></i>Removed</span><span><i class="keep"></i>Kept</span><span>Not to scale</span></p>
+          <details>
+            <summary>List every block</summary>
+            <div class="scroll" tabindex="0" role="region" aria-label="Every block in the file"><table>
+              <thead><tr><th>Block</th><th>Starts at</th><th>Size</th><th>Result</th></tr></thead>
+              <tbody id="blocks"></tbody>
+            </table></div>
+          </details>
+        </div>
       </section>
 
-      <section>
-        <h3>The file, block by block</h3>
-        <p class="soft">Every photo is a row of blocks. <span class="key keep"></span> stays, <span class="key drop"></span> is removed. Larger blocks are drawn wider, but not to scale.</p>
-        <div id="strip" role="img"></div>
-        <details>
-          <summary>List every block</summary>
-          <div class="scroll"><table>
-            <thead><tr><th>Block</th><th>Starts at</th><th>Size</th><th>Result</th></tr></thead>
-            <tbody id="blocks"></tbody>
-          </table></div>
-        </details>
+      <section class="row">
+        <div>
+          <h2>Proof it worked</h2>
+          <p class="soft">The clean copy is opened and checked again before you can save it.</p>
+        </div>
+        <div>
+          <ul id="checks"></ul>
+          <dl id="hashes"></dl>
+          <button id="report" type="button" class="quiet">Save report</button>
+        </div>
       </section>
-
-      <section>
-        <h3>Proof</h3>
-        <ul id="checks"></ul>
-        <dl id="hashes"></dl>
-        <button id="report" type="button" class="quiet">Save report</button>
-      </section>
-    </article>
-
-    <footer>
-      <p>To check that nothing is sent, turn off your internet after this page loads. It still works.</p>
-      <p>It cannot hide what is visible in the picture, such as a street sign.</p>
-    </footer>
+    </div>
   </main>
+
+  <footer>
+    <p>To check that nothing is sent, turn off your internet after this page loads. It still works.</p>
+    <p>ByeExif cannot hide what is visible in the picture, such as a street sign.</p>
+  </footer>
 </body>
 </html>
